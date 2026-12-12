@@ -1,16 +1,21 @@
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getAllLogs, getAllPillars, getAllTags, filterLogs } from "../lib/logs";
 import { StatusBadge, TypeBadge } from "../components/LogBadges";
+
+const allLogs = getAllLogs();
+const tags = getAllTags();
+const pillars = getAllPillars();
 
 export default function LogsIndexPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTag = searchParams.get("tag");
   const activePillar = searchParams.get("pillar");
 
-  const allLogs = getAllLogs();
-  const tags = getAllTags();
-  const pillars = getAllPillars();
-  const entries = filterLogs(allLogs, { tag: activeTag, pillar: activePillar });
+  const entries = useMemo(
+    () => filterLogs(allLogs, { tag: activeTag, pillar: activePillar }),
+    [activeTag, activePillar]
+  );
 
   function toggleParam(key: "tag" | "pillar", value: string) {
     const next = new URLSearchParams(searchParams);
@@ -37,32 +42,40 @@ export default function LogsIndexPage() {
           <div className="log-filter-group">
             <span className="log-filter-label">Pillar</span>
             <div className="log-filter-chips">
-              {pillars.map((pillar) => (
-                <button
-                  key={pillar}
-                  type="button"
-                  className={`log-chip ${activePillar === pillar ? "log-chip-active" : ""}`}
-                  onClick={() => toggleParam("pillar", pillar)}
-                >
-                  {pillar}
-                </button>
-              ))}
+              {pillars.map((pillar) => {
+                const isSelected = activePillar === pillar;
+                return (
+                  <button
+                    key={pillar}
+                    type="button"
+                    aria-pressed={isSelected}
+                    className={`log-chip ${isSelected ? "log-chip-active" : ""}`}
+                    onClick={() => toggleParam("pillar", pillar)}
+                  >
+                    {pillar}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="log-filter-group">
             <span className="log-filter-label">Tag</span>
             <div className="log-filter-chips">
-              {tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className={`log-chip ${activeTag === tag ? "log-chip-active" : ""}`}
-                  onClick={() => toggleParam("tag", tag)}
-                >
-                  #{tag}
-                </button>
-              ))}
+              {tags.map((tag) => {
+                const isSelected = activeTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={isSelected}
+                    className={`log-chip ${isSelected ? "log-chip-active" : ""}`}
+                    onClick={() => toggleParam("tag", tag)}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
