@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { excerptFor, readingTimeFor, splitFrontmatter, validateFrontmatter } from "./logs";
+import {
+  excerptFor,
+  filterLogs,
+  getAllLogs,
+  getLogBySlug,
+  readingTimeFor,
+  splitFrontmatter,
+  validateFrontmatter,
+} from "./logs";
 
 describe("splitFrontmatter", () => {
   it("splits a valid frontmatter block from the body", () => {
@@ -14,6 +22,12 @@ describe("splitFrontmatter", () => {
   it("throws when there is no frontmatter block", () => {
     expect(() => splitFrontmatter("Just a body, no frontmatter", "test.md")).toThrow(
       /missing YAML frontmatter block/
+    );
+  });
+
+  it("throws when frontmatter is a scalar or list instead of a YAML mapping", () => {
+    expect(() => splitFrontmatter("---\n- item1\n- item2\n---\nBody", "test.md")).toThrow(
+      /frontmatter must be a YAML mapping object/
     );
   });
 });
@@ -43,6 +57,12 @@ describe("validateFrontmatter", () => {
     );
   });
 
+  it("rejects an impossible calendar date", () => {
+    expect(() => validateFrontmatter({ ...valid, date: "2026-02-30" }, "test.md")).toThrow(
+      /"date" must be in YYYY-MM-DD format/
+    );
+  });
+
   it("rejects an invalid type", () => {
     expect(() => validateFrontmatter({ ...valid, type: "note" }, "test.md")).toThrow(/"type" must be one of/);
   });
@@ -55,6 +75,12 @@ describe("validateFrontmatter", () => {
 
   it("rejects non-array pillars or tags", () => {
     expect(() => validateFrontmatter({ ...valid, pillars: "Anecho" }, "test.md")).toThrow(
+      /"pillars" and "tags" must be arrays/
+    );
+  });
+
+  it("rejects non-string elements inside pillars or tags", () => {
+    expect(() => validateFrontmatter({ ...valid, tags: [123] }, "test.md")).toThrow(
       /"pillars" and "tags" must be arrays/
     );
   });
@@ -78,6 +104,18 @@ describe("excerptFor", () => {
     );
   });
 
+  it("preserves hyphens in compound words and numeric ranges while stripping list markers", () => {
+    expect(
+      excerptFor("- First client-side item\n- Drift of 2-3% across micro-shots")
+    ).toBe("First client-side item Drift of 2-3% across micro-shots");
+  });
+
+  it("extracts link text from markdown links instead of leaking URLs", () => {
+    expect(excerptFor("See [Anecho Repo](https://github.com/CosmicLM/anecho) for details.")).toBe(
+      "See Anecho Repo for details."
+    );
+  });
+
   it("strips fenced code blocks entirely", () => {
     expect(excerptFor("Before\n```js\nconst x = 1;\n```\nAfter")).toBe("Before After");
   });
@@ -91,5 +129,21 @@ describe("excerptFor", () => {
 
   it("leaves short text untouched", () => {
     expect(excerptFor("Short text.")).toBe("Short text.");
+  });
+});
+
+describe("log queries and lazy HTML compilation", () => {
+  it("looks up entries by slug and lazily compiles HTML consistently", () => {
+    const all = getAllLogs();
+    expect(all.length).toBeGreaterThan(0);
+    const first = all[0];
+    expect(getLogBySlug(first.slug)).toBe(first);
+    expect(first.html).toContain("<h2");
+    expect(first.html).toBe(first.html);
+  });
+
+  it("returns the original array reference when no filters are active", () => {
+    const all = getAllLogs();
+    expect(filterLogs(all, {})).toBe(all);
   });
 });

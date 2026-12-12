@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import BlochSphere from "../../BlochSphere";
+
+// Lazy-load the Three.js WebGL widget so the homepage text and layout
+// paint immediately without waiting for the ~540 kB 3D engine chunk.
+const BlochSphere = lazy(() => import("../../BlochSphere"));
 
 const projectTags = [
   "Zero Noise Extrapolation (ZNE)",
@@ -58,42 +61,76 @@ const experience = [
   },
 ];
 
-function Reveal({
-  children,
-  delay = 0,
-  as = "div",
-  className = "",
-  ...rest
-}: {
-  children: React.ReactNode;
-  delay?: number;
-  as?: "div" | "article" | "aside";
-  className?: string;
-} & Record<string, unknown>) {
-  const ref = useRef<HTMLElement>(null);
-  const [visible, setVisible] = useState(false);
+// Share a single IntersectionObserver across all Reveal sections on the page
+// and toggle the CSS class directly on the DOM node to avoid 19 separate
+// observers and 19 React state re-renders during scroll.
+let sharedRevealObserver: IntersectionObserver | null = null;
+const revealedNodes = new WeakSet<Element>();
 
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
+function getSharedRevealObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === "undefined") return null;
+  if (!sharedRevealObserver) {
+    sharedRevealObserver = new IntersectionObserver(
+      (entries, observer) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            revealedNodes.add(entry.target);
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
         }
       },
       { threshold: 0.15 }
     );
+  }
+  return sharedRevealObserver;
+}
+
+type RevealTag = "div" | "article" | "aside";
+
+interface RevealProps extends React.HTMLAttributes<HTMLElement> {
+  children: React.ReactNode;
+  delay?: number;
+  as?: RevealTag;
+}
+
+function Reveal({
+  children,
+  delay = 0,
+  as: Component = "div",
+  className = "",
+  ...rest
+}: RevealProps) {
+  const ref = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (revealedNodes.has(node)) {
+      node.classList.add("is-visible");
+      return;
+    }
+    const observer = getSharedRevealObserver();
+    if (!observer) {
+      node.classList.add("is-visible");
+      return;
+    }
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => observer.unobserve(node);
   }, []);
 
-  const Tag = as as any;
+  const isAlreadyRevealed = ref.current ? revealedNodes.has(ref.current) : false;
+  const combinedClassName = `reveal${isAlreadyRevealed ? " is-visible" : ""} ${className}`.trim();
+
   return (
-    <Tag ref={ref} className={`reveal${visible ? " is-visible" : ""} ${className}`.trim()} style={{ transitionDelay: `${delay}ms` }} {...rest}>
+    <Component
+      ref={ref as React.RefObject<HTMLDivElement>}
+      className={combinedClassName}
+      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
+      {...rest}
+    >
       {children}
-    </Tag>
+    </Component>
   );
 }
 
@@ -115,7 +152,9 @@ export default function Home() {
         </Reveal>
 
         <Reveal as="aside" delay={150} className="bloch-panel" aria-label="Bloch sphere illustration">
-          <BlochSphere className="bloch-widget" />
+          <Suspense fallback={<div className="bloch-widget" aria-hidden="true" />}>
+            <BlochSphere className="bloch-widget" />
+          </Suspense>
         </Reveal>
       </section>
 
@@ -130,7 +169,15 @@ export default function Home() {
 
         <div className="shell about-grid">
           <Reveal as="article" className="card bio-card">
-            <div className="portrait" aria-hidden="false" />
+            <img
+              className="portrait"
+              src="/portrait.jpeg"
+              alt="Portrait of E. F. Souza Lima"
+              width={896}
+              height={1195}
+              loading="lazy"
+              decoding="async"
+            />
             <div className="fact-list">
               <div>
                 <span>Location</span>

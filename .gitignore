@@ -34,6 +34,7 @@ build/
 # Editor directories and files
 .vscode/
 .idea/
+.obsidian/
 *.suo
 *.ntvs*
 *.njsproj

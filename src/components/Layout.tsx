@@ -14,6 +14,25 @@ const navProjects = [
   },
 ];
 
+function findHashTarget(hash: string): HTMLElement | null {
+  const rawId = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!rawId) return null;
+  try {
+    return document.getElementById(decodeURIComponent(rawId));
+  } catch {
+    return document.getElementById(rawId);
+  }
+}
+
+function scrollToTopInstantly(): void {
+  try {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  } catch {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }
+}
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
 
@@ -24,18 +43,29 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (location.hash) {
-      const target = document.querySelector(location.hash);
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth" });
-        return;
-      }
+    if (!location.hash) {
+      scrollToTopInstantly();
+      return;
     }
-    // Bypass CSS `scroll-behavior: smooth` (which also intercepts scrollTo)
-    // so route changes land at the top instantly, not via an animated scroll.
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  }, [location.pathname, location.hash]);
+
+    const existingTarget = findHashTarget(location.hash);
+    if (existingTarget) {
+      existingTarget.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+
+    // Lazy-loaded routes (<Suspense>) may not have committed their DOM nodes
+    // yet when the route transition first fires; wait for the target to mount.
+    const observer = new MutationObserver(() => {
+      const mountedTarget = findHashTarget(location.hash);
+      if (mountedTarget) {
+        mountedTarget.scrollIntoView({ behavior: "smooth" });
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [location.pathname, location.hash, location.key]);
 
   return (
     <>
